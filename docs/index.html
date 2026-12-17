@@ -418,6 +418,17 @@ footer{
 .foot-links{margin-left:auto;display:flex;gap:20px}
 .foot-links a{color:var(--text3);transition:color .15s var(--ease)}
 .foot-links a:hover{color:var(--text2)}
+.credit-reveal{color:var(--text3);cursor:pointer;user-select:none;transition:color .15s var(--ease)}
+.credit-reveal:hover{color:var(--text2)}
+.credit-reveal .reveal-more{
+  display:inline-block;
+  max-width:0;opacity:0;overflow:hidden;vertical-align:bottom;
+  white-space:nowrap;
+  transition:max-width .22s var(--ease),opacity .18s var(--ease),margin-left .22s var(--ease);
+  margin-left:0;
+  color:var(--accent);
+}
+.credit-reveal.open .reveal-more{max-width:120px;opacity:1;margin-left:4px}
 
 /* ── seek bar (signature) ───────────────────────────────── */
 .seekbar{
@@ -566,7 +577,7 @@ footer{
         </a>
       </div>
       <div class="hero-facts">
-        <span class="fact"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="14" rx="2"/><line x1="8" y1="22" x2="16" y2="22"/><line x1="12" y1="18" x2="12" y2="22"/></svg><b>macOS · Windows · Linux</b></span>
+        <span class="fact"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="14" rx="2"/><line x1="8" y1="22" x2="16" y2="22"/><line x1="12" y1="18" x2="12" y2="22"/></svg><b>macOS 10.15+ · Windows · Linux</b></span>
         <span class="fact"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"/></svg><b>Rust + GPUI + libmpv</b></span>
         <span class="fact"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg><b>No ads, no tracking</b></span>
       </div>
@@ -828,6 +839,7 @@ footer{
   <div class="foot-in">
     <span>RustTube · MIT license</span>
     <span class="mono">original by amitskr · fork with performance pass</span>
+    <span class="credit-reveal" id="creditReveal" role="button" tabindex="0" aria-expanded="false">Downgraded by Samar <span class="reveal-more" aria-hidden="true">with OpenCode</span></span>
     <div class="foot-links">
       <a href="https://github.com/amitskr/RustTube">Original repo</a>
       <a href="https://github.com/out-dated/RustTube">Fork</a>
@@ -993,6 +1005,18 @@ footer{
   });
 
   layoutSeek();
+
+  /* ── credit reveal ── */
+  var cr = document.getElementById("creditReveal");
+  if (cr) {
+    var toggleCredit = function(){
+      var open = cr.classList.toggle("open");
+      cr.setAttribute("aria-expanded", open ? "true" : "false");
+      cr.querySelector(".reveal-more").setAttribute("aria-hidden", open ? "false" : "true");
+    };
+    cr.addEventListener("click", toggleCredit);
+    cr.addEventListener("keydown", function(e){ if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleCredit(); } });
+  }
 })();
 </script>
 </body>
