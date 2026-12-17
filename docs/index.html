@@ -1,0 +1,999 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RustTube — native YouTube client for macOS, Windows and Linux</title>
+<meta name="description" content="RustTube is a native YouTube client: GPU-drawn interface, libmpv playback, no ads, no tracking. SponsorBlock, DeArrow and Return YouTube Dislike built in.">
+<meta property="og:title" content="RustTube — native YouTube client">
+<meta property="og:description" content="No browser, no ads, no tracking. A native YouTube client for macOS, Windows and Linux, written in Rust.">
+<meta property="og:image" content="https://out-dated.github.io/RustTube/assets/logo-512.png">
+<meta property="og:type" content="website">
+<link rel="icon" type="image/png" href="assets/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* ── tokens ─────────────────────────────────────────────── */
+:root{
+  --bg0:#08080a;
+  --bg1:#0e0e11;
+  --surface:#141418;
+  --surface2:#1b1b21;
+  --line:rgba(255,255,255,.08);
+  --line-soft:rgba(255,255,255,.05);
+  --text:#f4f4f6;
+  --text2:#a7a7b0;
+  --text3:#6c6c76;
+  --accent:#ff5a5f;
+  --accent-dim:rgba(255,90,95,.14);
+  --ink-btn:#f4f4f6;
+  --ink-btn-text:#0a0a0c;
+  --r-control:9px;
+  --r-card:14px;
+  --r-panel:18px;
+  --ease:cubic-bezier(.2,.6,.2,1);
+  --font-ui:"Space Grotesk",system-ui,sans-serif;
+  --font-mono:"IBM Plex Mono",ui-monospace,monospace;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{
+  background:var(--bg0);
+  color:var(--text);
+  font-family:var(--font-ui);
+  font-size:16px;
+  line-height:1.6;
+  -webkit-font-smoothing:antialiased;
+  overflow-x:hidden;
+}
+body::before{ /* one quiet tone shift, not a color wash */
+  content:"";
+  position:fixed;inset:0;
+  background:radial-gradient(1200px 700px at 70% -10%, #101014 0%, transparent 60%);
+  pointer-events:none;
+  z-index:0;
+}
+main,nav,footer{position:relative;z-index:1}
+img{display:block;max-width:100%}
+a{color:inherit;text-decoration:none}
+.mono{font-family:var(--font-mono)}
+
+.wrap{max-width:1200px;margin:0 auto;padding:0 32px}
+section{padding:112px 0}
+.section-head{max-width:640px;margin-bottom:56px}
+.kicker{
+  font-family:var(--font-mono);
+  font-size:13px;
+  color:var(--accent);
+  margin-bottom:12px;
+}
+h2{
+  font-size:clamp(28px,3.4vw,40px);
+  font-weight:600;
+  letter-spacing:-.015em;
+  line-height:1.15;
+  margin-bottom:16px;
+}
+.section-head p{color:var(--text2);font-size:17px}
+
+/* ── buttons ────────────────────────────────────────────── */
+.btn{
+  display:inline-flex;align-items:center;gap:8px;
+  height:44px;padding:0 20px;
+  border-radius:var(--r-control);
+  font-family:var(--font-ui);
+  font-size:15px;font-weight:500;
+  border:1px solid transparent;
+  cursor:pointer;
+  transition:background-color .18s var(--ease),border-color .18s var(--ease),color .18s var(--ease),transform .12s var(--ease);
+}
+.btn:active{transform:scale(.98)}
+.btn-primary{background:var(--ink-btn);color:var(--ink-btn-text)}
+.btn-primary:hover{background:#fff}
+.btn-ghost{border-color:var(--line);color:var(--text)}
+.btn-ghost:hover{border-color:rgba(255,255,255,.2);background:var(--surface)}
+.btn svg{width:17px;height:17px;flex:none}
+
+/* ── nav ────────────────────────────────────────────────── */
+nav{
+  position:fixed;top:0;left:0;right:0;z-index:50;
+  background:rgba(8,8,10,.72);
+  backdrop-filter:blur(14px);
+  -webkit-backdrop-filter:blur(14px);
+  border-bottom:1px solid var(--line-soft);
+}
+.nav-in{
+  max-width:1200px;margin:0 auto;padding:0 32px;
+  height:60px;display:flex;align-items:center;gap:32px;
+}
+.brand{display:flex;align-items:center;gap:10px;font-weight:600;font-size:16px;letter-spacing:-.01em}
+.brand img{width:26px;height:26px;border-radius:7px}
+.nav-links{display:flex;gap:4px;margin-left:8px}
+.nav-links a{
+  font-size:14px;color:var(--text2);
+  padding:6px 12px;border-radius:8px;
+  transition:color .15s var(--ease),background-color .15s var(--ease);
+}
+.nav-links a:hover{color:var(--text);background:var(--surface)}
+.nav-cta{margin-left:auto;display:flex;align-items:center;gap:12px}
+.nav-cta .btn{height:36px;padding:0 14px;font-size:14px}
+.nav-quiet{font-size:14px;color:var(--text2);transition:color .15s var(--ease)}
+.nav-quiet:hover{color:var(--text)}
+
+/* ── hero ───────────────────────────────────────────────── */
+.hero{padding:168px 0 96px}
+.hero-grid{
+  display:grid;
+  grid-template-columns:minmax(0,5fr) minmax(0,7fr);
+  gap:64px;
+  align-items:center;
+}
+.hero h1{
+  font-size:clamp(40px,5.2vw,64px);
+  font-weight:600;
+  letter-spacing:-.02em;
+  line-height:1.05;
+  margin-bottom:20px;
+}
+.hero h1 em{font-style:normal;color:var(--accent)}
+.hero-sub{color:var(--text2);font-size:18px;max-width:460px;margin-bottom:32px}
+.hero-actions{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:40px}
+.hero-facts{display:flex;gap:24px;flex-wrap:wrap}
+.fact{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--text3)}
+.fact svg{width:15px;height:15px;color:var(--text3)}
+.fact b{font-weight:500;color:var(--text2)}
+
+/* 3D stage */
+.hero-stage{perspective:1600px}
+.hero-window{
+  position:relative;
+  transform-style:preserve-3d;
+  will-change:transform;
+  border-radius:var(--r-panel);
+  background:var(--surface);
+  border:1px solid var(--line);
+  box-shadow:
+    0 2px 8px rgba(0,0,0,.4),
+    0 24px 64px rgba(0,0,0,.5),
+    0 64px 128px rgba(0,0,0,.35);
+}
+.window-bar{
+  display:flex;align-items:center;gap:8px;
+  height:40px;padding:0 16px;
+  border-bottom:1px solid var(--line-soft);
+}
+.dot{width:11px;height:11px;border-radius:50%}
+.dot:nth-child(1){background:#ff5f57}
+.dot:nth-child(2){background:#febc2e}
+.dot:nth-child(3){background:#28c840}
+.window-title{
+  margin-left:12px;
+  font-family:var(--font-mono);
+  font-size:12px;color:var(--text3);
+}
+.window-shot{border-radius:0 0 var(--r-panel) var(--r-panel);overflow:hidden}
+.window-shot img{width:100%;height:auto}
+.window-progress{
+  position:absolute;left:0;right:0;bottom:0;height:3px;
+  background:rgba(255,255,255,.08);
+  border-radius:0 0 var(--r-panel) var(--r-panel);
+  overflow:hidden;
+}
+.window-progress i{
+  position:absolute;left:0;top:0;bottom:0;width:38%;
+  background:var(--accent);
+}
+.chip{
+  position:absolute;
+  transform:translateZ(72px);
+  display:flex;align-items:center;gap:8px;
+  background:rgba(20,20,24,.92);
+  border:1px solid var(--line);
+  border-radius:10px;
+  padding:8px 14px;
+  font-size:13px;font-weight:500;
+  color:var(--text);
+  box-shadow:0 8px 24px rgba(0,0,0,.45);
+  white-space:nowrap;
+}
+.chip svg{width:15px;height:15px;color:var(--accent)}
+.chip-1{top:-18px;left:-24px}
+.chip-2{top:38%;right:-28px;transform:translateZ(96px)}
+.chip-3{bottom:-16px;left:16%;transform:translateZ(56px)}
+
+/* ── features ───────────────────────────────────────────── */
+.feature-grid{
+  display:grid;
+  grid-template-columns:repeat(4,1fr);
+  gap:16px;
+}
+.feature{
+  background:var(--surface);
+  border:1px solid var(--line-soft);
+  border-radius:var(--r-card);
+  padding:24px;
+  transition:border-color .18s var(--ease),background-color .18s var(--ease);
+}
+.feature:hover{border-color:var(--line);background:var(--surface2)}
+.feature .icon{
+  width:36px;height:36px;
+  display:flex;align-items:center;justify-content:center;
+  border-radius:9px;
+  background:var(--surface2);
+  border:1px solid var(--line-soft);
+  margin-bottom:16px;
+  color:var(--text2);
+}
+.feature:hover .icon{color:var(--accent)}
+.feature .icon svg{width:18px;height:18px}
+.feature h3{font-size:15px;font-weight:600;margin-bottom:6px;letter-spacing:-.005em}
+.feature p{font-size:13.5px;color:var(--text2);line-height:1.55}
+
+/* ── stack (3D layers) ──────────────────────────────────── */
+.stack-grid{
+  display:grid;
+  grid-template-columns:minmax(0,6fr) minmax(0,5fr);
+  gap:64px;
+  align-items:center;
+}
+.stack-scene{
+  perspective:1400px;
+  height:520px;
+  display:flex;align-items:center;justify-content:center;
+}
+.stack-rot{
+  position:relative;
+  width:340px;height:220px;
+  transform-style:preserve-3d;
+  will-change:transform;
+}
+.layer{
+  position:absolute;inset:0;
+  border-radius:var(--r-card);
+  border:1px solid var(--line);
+  background:var(--surface);
+  padding:20px 24px;
+  display:flex;flex-direction:column;justify-content:center;gap:2px;
+  box-shadow:0 12px 32px rgba(0,0,0,.35);
+}
+.layer b{font-size:15px;font-weight:600;letter-spacing:-.005em}
+.layer span{font-family:var(--font-mono);font-size:12px;color:var(--text3)}
+.layer-top{
+  border-color:rgba(255,90,95,.35);
+  background:linear-gradient(180deg,var(--surface2),var(--surface));
+}
+.layer-top b::before{
+  content:"";display:inline-block;
+  width:7px;height:7px;border-radius:50%;
+  background:var(--accent);
+  margin-right:8px;vertical-align:1px;
+}
+.stack-copy p{color:var(--text2);margin-bottom:16px}
+.stack-list{list-style:none;display:flex;flex-direction:column;gap:12px;margin-top:24px}
+.stack-list li{
+  display:flex;gap:12px;align-items:flex-start;
+  font-size:14.5px;color:var(--text2);
+}
+.stack-list svg{width:17px;height:17px;color:var(--accent);flex:none;margin-top:3px}
+.stack-list b{color:var(--text);font-weight:500}
+
+/* ── performance / stats ────────────────────────────────── */
+.perf-grid{
+  display:grid;
+  grid-template-columns:minmax(0,7fr) minmax(0,5fr);
+  gap:24px;
+  align-items:stretch;
+}
+.stats-panel{
+  background:var(--bg1);
+  border:1px solid var(--line);
+  border-radius:var(--r-panel);
+  overflow:hidden;
+}
+.stats-title{
+  display:flex;align-items:center;gap:10px;
+  padding:16px 24px;
+  border-bottom:1px solid var(--line-soft);
+  font-family:var(--font-mono);
+  font-size:13px;color:var(--text2);
+}
+.stats-title .rec{width:8px;height:8px;border-radius:50%;background:var(--accent)}
+.stats-body{padding:8px 0}
+.stat-row{
+  display:grid;
+  grid-template-columns:200px 1fr;
+  gap:16px;
+  padding:10px 24px;
+  font-family:var(--font-mono);
+  font-size:13.5px;
+  border-bottom:1px solid var(--line-soft);
+}
+.stat-row:last-child{border-bottom:none}
+.stat-row .k{color:var(--text3)}
+.stat-row .v{color:var(--text)}
+.stat-row .v em{font-style:normal;color:var(--accent)}
+.fork-card{
+  background:var(--surface);
+  border:1px solid var(--line-soft);
+  border-radius:var(--r-panel);
+  padding:28px;
+  display:flex;flex-direction:column;
+}
+.fork-card h3{font-size:17px;font-weight:600;margin-bottom:8px;letter-spacing:-.005em}
+.fork-card>p{font-size:14px;color:var(--text2);margin-bottom:20px}
+.fork-list{list-style:none;display:flex;flex-direction:column;gap:14px}
+.fork-list li{display:flex;gap:12px;font-size:14px;color:var(--text2);line-height:1.5}
+.fork-list .n{
+  font-family:var(--font-mono);font-size:12px;color:var(--accent);
+  border:1px solid rgba(255,90,95,.3);
+  border-radius:7px;
+  width:24px;height:24px;flex:none;
+  display:flex;align-items:center;justify-content:center;
+  margin-top:1px;
+}
+.fork-list b{color:var(--text);font-weight:500}
+
+/* ── gallery ────────────────────────────────────────────── */
+.gallery-strip{
+  display:grid;
+  grid-template-columns:repeat(3,1fr);
+  gap:20px;
+}
+.shot{
+  border-radius:var(--r-card);
+  border:1px solid var(--line);
+  background:var(--surface);
+  overflow:hidden;
+  will-change:transform;
+  transition:border-color .18s var(--ease);
+}
+.shot:hover{border-color:rgba(255,255,255,.18)}
+.shot img{width:100%;height:auto;aspect-ratio:2940/1912;object-fit:cover}
+.shot figcaption{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:12px 16px;
+  font-size:13.5px;color:var(--text2);
+  border-top:1px solid var(--line-soft);
+}
+.shot figcaption .mono{font-size:12px;color:var(--text3)}
+
+/* ── android ────────────────────────────────────────────── */
+[data-tilt]{transform:rotateX(var(--trx,0deg)) rotateY(var(--try,0deg))}
+.android-grid{
+  display:grid;
+  grid-template-columns:minmax(0,5fr) minmax(0,7fr);
+  gap:64px;
+  align-items:center;
+}
+.phones{
+  display:flex;gap:24px;justify-content:center;
+  perspective:1400px;
+}
+.phone{
+  width:min(240px,42%);
+  border-radius:28px;
+  border:1px solid var(--line);
+  background:var(--surface);
+  padding:10px;
+  box-shadow:0 24px 64px rgba(0,0,0,.5);
+  will-change:transform;
+  transform:rotateX(var(--trx,0deg)) rotateY(calc(var(--try,0deg) + var(--by,0deg))) translateY(var(--ty,0px));
+}
+.phone:nth-child(1){--by:8deg}
+.phone:nth-child(2){--by:-8deg;--ty:24px}
+.phone img{border-radius:20px;width:100%;height:auto}
+.android-copy p{color:var(--text2);margin-bottom:16px}
+
+/* ── credits ────────────────────────────────────────────── */
+.credits-card{
+  background:var(--surface);
+  border:1px solid var(--line);
+  border-radius:var(--r-panel);
+  padding:40px;
+  display:grid;
+  grid-template-columns:auto 1fr auto;
+  gap:32px;
+  align-items:center;
+}
+.credits-card img{width:64px;height:64px;border-radius:16px}
+.credits-card h3{font-size:18px;font-weight:600;margin-bottom:6px;letter-spacing:-.005em}
+.credits-card p{font-size:14.5px;color:var(--text2);max-width:560px}
+.credits-card p a{color:var(--accent);border-bottom:1px solid rgba(255,90,95,.35);transition:border-color .15s var(--ease)}
+.credits-card p a:hover{border-color:var(--accent)}
+.credits-actions{display:flex;flex-direction:column;gap:10px}
+.credits-actions .btn{height:40px;padding:0 16px;font-size:14px;justify-content:center}
+
+/* ── footer ─────────────────────────────────────────────── */
+footer{
+  border-top:1px solid var(--line-soft);
+  padding:40px 0 96px;
+}
+.foot-in{
+  max-width:1200px;margin:0 auto;padding:0 32px;
+  display:flex;align-items:center;gap:24px;flex-wrap:wrap;
+  font-size:13px;color:var(--text3);
+}
+.foot-in .mono{font-size:12px}
+.foot-links{margin-left:auto;display:flex;gap:20px}
+.foot-links a{color:var(--text3);transition:color .15s var(--ease)}
+.foot-links a:hover{color:var(--text2)}
+
+/* ── seek bar (signature) ───────────────────────────────── */
+.seekbar{
+  position:fixed;left:0;right:0;bottom:0;z-index:60;
+  background:rgba(8,8,10,.78);
+  backdrop-filter:blur(14px);
+  -webkit-backdrop-filter:blur(14px);
+  border-top:1px solid var(--line-soft);
+  padding:10px 32px 12px;
+}
+.seek-meta{
+  max-width:1200px;margin:0 auto 8px;
+  display:flex;align-items:baseline;gap:12px;
+  font-family:var(--font-mono);
+  font-size:11.5px;
+  color:var(--text3);
+}
+.seek-meta .now{color:var(--text2)}
+.seek-meta .pct{margin-left:auto;color:var(--text3)}
+.seek-track{
+  position:relative;
+  max-width:1200px;margin:0 auto;
+  height:14px;
+  display:flex;align-items:center;
+  cursor:pointer;
+}
+.seek-line{
+  position:relative;
+  width:100%;height:4px;
+  border-radius:2px;
+  background:rgba(255,255,255,.09);
+  overflow:visible;
+}
+.seek-fill{
+  position:absolute;left:0;top:0;bottom:0;
+  width:0%;
+  border-radius:2px;
+  background:var(--accent);
+}
+.seek-knob{
+  position:absolute;top:50%;left:0%;
+  width:12px;height:12px;border-radius:50%;
+  background:var(--accent);
+  transform:translate(-50%,-50%) scale(0);
+  transition:transform .15s var(--ease);
+  box-shadow:0 0 0 4px rgba(255,90,95,.18);
+}
+.seek-track:hover .seek-knob{transform:translate(-50%,-50%) scale(1)}
+.seek-tick{
+  position:absolute;top:50%;
+  width:2px;height:8px;
+  transform:translate(-50%,-50%);
+  background:rgba(255,255,255,.22);
+  border-radius:1px;
+}
+.seek-tick.on{background:var(--accent)}
+.seek-labels{
+  max-width:1200px;margin:6px auto 0;
+  position:relative;height:14px;
+  font-family:var(--font-mono);
+  font-size:10.5px;
+  color:var(--text3);
+}
+.seek-labels span{
+  position:absolute;transform:translateX(-50%);
+  white-space:nowrap;
+  cursor:pointer;
+  transition:color .15s var(--ease);
+}
+.seek-labels span:hover{color:var(--text2)}
+.seek-labels span.on{color:var(--accent)}
+
+/* ── reveal ─────────────────────────────────────────────── */
+.reveal{opacity:0;transform:translateY(16px);transition:opacity .55s var(--ease),transform .55s var(--ease);transition-delay:var(--d,0ms)}
+.reveal.in{opacity:1;transform:none}
+
+/* ── responsive ─────────────────────────────────────────── */
+@media (max-width:1024px){
+  .hero-grid,.stack-grid,.android-grid,.perf-grid{grid-template-columns:1fr;gap:48px}
+  .feature-grid{grid-template-columns:repeat(2,1fr)}
+  .gallery-strip{grid-template-columns:repeat(2,1fr)}
+  .hero-stage{order:-1}
+  .stack-scene{height:440px}
+}
+@media (max-width:640px){
+  .wrap{padding:0 20px}
+  section{padding:80px 0}
+  .hero{padding:132px 0 64px}
+  .nav-links{display:none}
+  .feature-grid,.gallery-strip{grid-template-columns:1fr}
+  .chip-2{right:-8px}
+  .chip-1{left:-8px}
+  .credits-card{grid-template-columns:1fr;text-align:left}
+  .seekbar{padding:8px 20px 10px}
+  .seek-labels span:nth-child(even){display:none}
+  .stat-row{grid-template-columns:1fr;gap:2px}
+}
+@media (prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  *,*::before,*::after{transition:none!important;animation:none!important}
+  .reveal{opacity:1;transform:none}
+}
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="nav-in">
+    <a class="brand" href="#top">
+      <img src="assets/logo-512.png" alt="RustTube logo" width="26" height="26">
+      RustTube
+    </a>
+    <div class="nav-links">
+      <a href="#features">Features</a>
+      <a href="#stack">Under the hood</a>
+      <a href="#performance">Performance</a>
+      <a href="#gallery">Gallery</a>
+      <a href="#credits">Credits</a>
+    </div>
+    <div class="nav-cta">
+      <a class="nav-quiet" href="https://github.com/amitskr/RustTube">Original</a>
+      <a class="btn btn-primary" href="https://github.com/out-dated/RustTube">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.55 0-.27-.01-1.17-.02-2.12-3.2.7-3.88-1.36-3.88-1.36-.52-1.33-1.28-1.68-1.28-1.68-1.04-.71.08-.7.08-.7 1.15.08 1.76 1.19 1.76 1.19 1.03 1.76 2.7 1.25 3.35.96.1-.75.4-1.25.72-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11.04 11.04 0 0 1 5.78 0c2.2-1.49 3.16-1.18 3.16-1.18.63 1.59.24 2.76.12 3.05.74.81 1.18 1.83 1.18 3.09 0 4.41-2.69 5.38-5.25 5.67.41.35.77 1.05.77 2.12 0 1.53-.01 2.76-.01 3.14 0 .3.2.67.8.55A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/></svg>
+        GitHub
+      </a>
+    </div>
+  </div>
+</nav>
+
+<main id="top">
+
+<!-- ══ hero ══ -->
+<header class="hero">
+  <div class="wrap hero-grid">
+    <div class="hero-copy reveal">
+      <h1>YouTube,<br>minus the <em>browser</em></h1>
+      <p class="hero-sub">RustTube is a native YouTube client for macOS, Windows and Linux. The interface is drawn on the GPU, video goes through libmpv, and none of YouTube's ads or tracking is ever loaded.</p>
+      <div class="hero-actions">
+        <a class="btn btn-primary" href="https://github.com/out-dated/RustTube">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          Get RustTube
+        </a>
+        <a class="btn btn-ghost" href="#features">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          See what's inside
+        </a>
+      </div>
+      <div class="hero-facts">
+        <span class="fact"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="14" rx="2"/><line x1="8" y1="22" x2="16" y2="22"/><line x1="12" y1="18" x2="12" y2="22"/></svg><b>macOS · Windows · Linux</b></span>
+        <span class="fact"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"/></svg><b>Rust + GPUI + libmpv</b></span>
+        <span class="fact"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg><b>No ads, no tracking</b></span>
+      </div>
+    </div>
+
+    <div class="hero-stage reveal" style="--d:120ms">
+      <div class="hero-window" data-tilt="7" id="heroWindow">
+        <div class="chip chip-1">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg>
+          No ads, anywhere
+        </div>
+        <div class="chip chip-2">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+          4K · hardware decode
+        </div>
+        <div class="chip chip-3">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><rect x="11" y="11" width="8" height="6" rx="1"/></svg>
+          PiP · theater · fullscreen
+        </div>
+        <div class="window-bar">
+          <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+          <span class="window-title">RustTube — Home</span>
+        </div>
+        <div class="window-shot">
+          <img src="screenshots/home.png" alt="RustTube home feed" width="2940" height="1912" fetchpriority="high">
+        </div>
+        <div class="window-progress"><i></i></div>
+      </div>
+    </div>
+  </div>
+</header>
+
+<!-- ══ features ══ -->
+<section id="features" data-chapter="Features">
+  <div class="wrap">
+    <div class="section-head reveal">
+      <div class="kicker">Features</div>
+      <h2>Everything YouTube does, minus the parts you don't want</h2>
+      <p>One native app replaces the browser tab, the ad blocker and the extension stack.</p>
+    </div>
+    <div class="feature-grid">
+      <div class="feature reveal">
+        <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"/></svg></div>
+        <h3>No ads, anywhere</h3>
+        <p>The app plays the video stream directly, so pre-roll, mid-roll and overlay ads are never loaded. Nothing for YouTube to break.</p>
+      </div>
+      <div class="feature reveal" style="--d:60ms">
+        <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/></svg></div>
+        <h3>SponsorBlock</h3>
+        <p>Sponsor reads, intros and self-promos inside videos are skipped automatically, with segments you can review and override.</p>
+      </div>
+      <div class="feature reveal" style="--d:120ms">
+        <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg></div>
+        <h3>DeArrow</h3>
+        <p>Community-sourced titles and thumbnails replace clickbait, so the grid tells you what a video is about.</p>
+      </div>
+      <div class="feature reveal" style="--d:180ms">
+        <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 15v4a3 3 0 0 0 3 3l4-9V2H5.72a2 2 0 0 0-2 1.7l-1.38 9a2 2 0 0 0 2 2.3zm7-13h2.67A2.31 2.31 0 0 1 22 4v7a2.31 2.31 0 0 1-2.33 2H17"/></svg></div>
+        <h3>Return YouTube Dislike</h3>
+        <p>Dislike counts are back, estimated from community data the same way the extension does it.</p>
+      </div>
+      <div class="feature reveal">
+        <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="12" rx="2"/><path d="M7 20h10"/><path d="M12 16v4"/><rect x="14" y="10" width="6" height="4" rx="1" fill="currentColor" stroke="none"/></svg></div>
+        <h3>Picture-in-picture</h3>
+        <p>The draggable in-app miniplayer or a floating window above other apps. Your pick in settings.</p>
+      </div>
+      <div class="feature reveal" style="--d:60ms">
+        <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><line x1="12" y1="4" x2="12" y2="20"/><line x1="7" y1="4" x2="7" y2="20"/><line x1="17" y1="4" x2="17" y2="20"/></svg></div>
+        <h3>Real tabs</h3>
+        <p>Ctrl+click to open in the background, Ctrl+Tab and Ctrl+1…9 to switch, middle-click to close.</p>
+      </div>
+      <div class="feature reveal" style="--d:120ms">
+        <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2" width="10" height="20" rx="2"/><polygon points="10 9 15 12 10 15 10 9" fill="currentColor" stroke="none"/></svg></div>
+        <h3>Shorts</h3>
+        <p>A vertical player that follows your account's recommendations, with download from the player itself.</p>
+      </div>
+      <div class="feature reveal" style="--d:180ms">
+        <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><line x1="10" y1="6" x2="21" y2="6"/><line x1="10" y1="12" x2="21" y2="12"/><line x1="10" y1="18" x2="21" y2="18"/><polyline points="3 6 4 7 6 5"/><polyline points="3 12 4 13 6 11"/><polyline points="3 18 4 19 6 17"/></svg></div>
+        <h3>Playlists and queue</h3>
+        <p>Whole playlists play as a queue, with autoplay next and loop. Resume picks up where you left off.</p>
+      </div>
+      <div class="feature reveal">
+        <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M6 14h4"/><path d="M12 14h6"/><path d="M6 17h2"/><path d="M10 17h8"/></svg></div>
+        <h3>Styled captions</h3>
+        <p>Font, colour, opacity, background and edge, with a live preview. Captions lift over the controls while they show.</p>
+      </div>
+      <div class="feature reveal" style="--d:60ms">
+        <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg></div>
+        <h3>Chapters and timestamps</h3>
+        <p>A chapters panel beside the player like youtube.com. Timestamps in descriptions and comments seek the video.</p>
+      </div>
+      <div class="feature reveal" style="--d:120ms">
+        <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></div>
+        <h3>Downloads</h3>
+        <p>Save videos and Shorts from the player, 360p up to the source quality.</p>
+      </div>
+      <div class="feature reveal" style="--d:180ms">
+        <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></div>
+        <h3>Old-school annotations</h3>
+        <p>YouTube's annotation archive is back: notes, speech bubbles and clickable links drawn where they used to be.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ══ stack ══ -->
+<section id="stack" data-chapter="Under the hood">
+  <div class="wrap stack-grid">
+    <div class="stack-scene reveal" id="stackScene">
+      <div class="stack-rot" id="stackRot">
+        <div class="layer layer-top" style="transform:translateZ(176px)"><b>RustTube interface</b><span>tabs · feed · player · settings</span></div>
+        <div class="layer" style="transform:translateZ(132px);background:#17171c"><b>GPUI</b><span>interface drawn on the GPU</span></div>
+        <div class="layer" style="transform:translateZ(88px);background:#1a1a20"><b>libmpv</b><span>playback · captions · OSD</span></div>
+        <div class="layer" style="transform:translateZ(44px);background:#1d1d23"><b>FFmpeg</b><span>demux · decode · swscale</span></div>
+        <div class="layer" style="transform:translateZ(0px);background:#202026"><b>YouTube</b><span>streams · feeds · subtitles</span></div>
+      </div>
+    </div>
+    <div class="stack-copy reveal" style="--d:120ms">
+      <div class="kicker">Under the hood</div>
+      <h2>A single native app, not a browser in a trench coat</h2>
+      <p>Electron apps ship a Chromium instance and eat a gigabyte of RAM. Web frontends break every other week. RustTube is one program: the UI is drawn on the GPU with GPUI, and video goes through libmpv on top of FFmpeg.</p>
+      <ul class="stack-list">
+        <li>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+          <span><b>Hardware decoding</b> through VideoToolbox, with codec preference for AV1, VP9 or H.264</span>
+        </li>
+        <li>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+          <span><b>Frames rendered at the size you see them</b>, then scaled by the GPU — 1440p streams don't pay for pixels nobody sees</span>
+        </li>
+        <li>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+          <span><b>Local HLS proxy</b> with bounded range prefetch, so seeking into a long video is quick</span>
+        </li>
+        <li>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+          <span><b>Universal binaries</b> for Intel and Apple Silicon macOS</span>
+        </li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ══ performance ══ -->
+<section id="performance" data-chapter="Performance">
+  <div class="wrap">
+    <div class="section-head reveal">
+      <div class="kicker">Performance</div>
+      <h2>Stats for nerds, without the nerd part</h2>
+      <p>This build carries a playback performance pass over the original: the render path, the redraw scope and the codec choice were all reworked.</p>
+    </div>
+    <div class="perf-grid">
+      <div class="stats-panel reveal">
+        <div class="stats-title"><span class="rec"></span>stats-for-nerds — rusttube</div>
+        <div class="stats-body">
+          <div class="stat-row"><span class="k">vo</span><span class="v">gpui · bgra, zero-copy into the sprite atlas</span></div>
+          <div class="stat-row"><span class="k">decoder</span><span class="v">ffmpeg · <em>hwdec</em> via VideoToolbox when available</span></div>
+          <div class="stat-row"><span class="k">codec choice</span><span class="v">hardware-aware · H.264 ranked up when VP9 has no hw decode</span></div>
+          <div class="stat-row"><span class="k">redraw scope</span><span class="v">video canvas only · controls rebuild on layout, not on frames</span></div>
+          <div class="stat-row"><span class="k">frame buffers</span><span class="v">pooled · 64-byte aligned, recycled after upload</span></div>
+          <div class="stat-row"><span class="k">ui thread</span><span class="v">no blocking mpv property reads</span></div>
+          <div class="stat-row"><span class="k">binary</span><span class="v">universal · x86_64 + arm64</span></div>
+          <div class="stat-row"><span class="k">ads loaded</span><span class="v"><em>none</em> · tracking: none</span></div>
+        </div>
+      </div>
+      <div class="fork-card reveal" style="--d:120ms">
+        <h3>What the performance pass changed</h3>
+        <p>Four changes, measured against the original build, kept in this fork:</p>
+        <ul class="fork-list">
+          <li><span class="n">1</span><span><b>Zero-copy render path.</b> mpv renders BGRA straight into an aligned pooled buffer; the old path copied and OR-ed alpha through a fresh multi-megabyte buffer per frame.</span></li>
+          <li><span class="n">2</span><span><b>Split redraw.</b> Decoded frames mark only the video canvas dirty instead of rebuilding every player control 30–60 times a second.</span></li>
+          <li><span class="n">3</span><span><b>Hardware-aware codec ranking.</b> On machines where VP9 has no hardware decode, H.264 is picked at the same resolution instead of stalling in software.</span></li>
+          <li><span class="n">4</span><span><b>UI thread stalls removed.</b> Blocking player property reads on stream open and playback end were replaced with already-observed state.</span></li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ══ gallery ══ -->
+<section id="gallery" data-chapter="Gallery">
+  <div class="wrap">
+    <div class="section-head reveal">
+      <div class="kicker">Gallery</div>
+      <h2>The app, at real size</h2>
+      <p>Every screenshot below is the app itself, unretouched.</p>
+    </div>
+    <div class="gallery-strip">
+      <figure class="shot reveal" data-tilt="4">
+        <img src="screenshots/search.png" alt="Search with filters and suggestions" loading="lazy" width="2940" height="1912">
+        <figcaption>Search, filters and suggestions <span class="mono">⌘F</span></figcaption>
+      </figure>
+      <figure class="shot reveal" style="--d:60ms" data-tilt="4">
+        <img src="screenshots/sponsorblock.png" alt="SponsorBlock segments overview" loading="lazy" width="2940" height="1912">
+        <figcaption>SponsorBlock segments <span class="mono">skip</span></figcaption>
+      </figure>
+      <figure class="shot reveal" style="--d:120ms" data-tilt="4">
+        <img src="screenshots/settings.png" alt="Settings page" loading="lazy" width="2940" height="1912">
+        <figcaption>Settings <span class="mono">preferences</span></figcaption>
+      </figure>
+      <figure class="shot reveal" data-tilt="4">
+        <img src="screenshots/stats.png" alt="Stats for nerds overlay" loading="lazy" width="2940" height="1912">
+        <figcaption>Stats for nerds overlay <span class="mono">i</span></figcaption>
+      </figure>
+      <figure class="shot reveal" style="--d:60ms" data-tilt="4">
+        <img src="screenshots/live.png" alt="Live stream playback" loading="lazy" width="2940" height="1912">
+        <figcaption>Live playback <span class="mono">live</span></figcaption>
+      </figure>
+      <figure class="shot reveal" style="--d:120ms" data-tilt="4">
+        <img src="screenshots/home.png" alt="Home feed" loading="lazy" width="2940" height="1912">
+        <figcaption>Home feed <span class="mono">home</span></figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<!-- ══ android ══ -->
+<section id="android" data-chapter="Android">
+  <div class="wrap android-grid">
+    <div class="android-copy reveal">
+      <div class="kicker">Android</div>
+      <h2>There's a phone build too</h2>
+      <p>The same idea on Android: the feed, the player, SponsorBlock and downloads in one app, with channel pages and comments that don't leave the app.</p>
+      <a class="btn btn-ghost" href="https://github.com/out-dated/RustTube/tree/main/Android">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M17.6 9.48l1.84-3.18c.16-.31.04-.7-.26-.85-.29-.15-.65-.06-.83.22l-1.88 3.24a11.46 11.46 0 0 0-8.94 0L5.65 5.67c-.19-.29-.58-.38-.87-.2-.28.18-.37.54-.22.83L6.4 9.48A10.81 10.81 0 0 0 1 18h22a10.81 10.81 0 0 0-5.4-8.52zM7 15.25A1.25 1.25 0 1 1 8.25 14 1.25 1.25 0 0 1 7 15.25zm10 0A1.25 1.25 0 1 1 18.25 14 1.25 1.25 0 0 1 17 15.25z"/></svg>
+        Android build
+      </a>
+    </div>
+    <div class="phones reveal" style="--d:120ms">
+      <div class="phone" data-tilt="6"><img src="screenshots/android.png" alt="RustTube on Android" loading="lazy" width="1080" height="2400"></div>
+      <div class="phone" data-tilt="6"><img src="screenshots/android-comments.png" alt="Comments inside the app" loading="lazy" width="1080" height="2400"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ══ credits ══ -->
+<section id="credits" data-chapter="Credits">
+  <div class="wrap">
+    <div class="credits-card reveal">
+      <img src="assets/logo-512.png" alt="RustTube logo" width="64" height="64">
+      <div>
+        <h3>RustTube is made by Avaneesh Inamdar</h3>
+        <p>This repository is a fork of <a href="https://github.com/amitskr/RustTube">amitskr/RustTube</a> with a playback performance pass. The original project, its design and its code are the work of <a href="https://github.com/amitskr">Avaneesh Inamdar</a>, released under the MIT license. All credit for RustTube itself goes to the original author.</p>
+      </div>
+      <div class="credits-actions">
+        <a class="btn btn-primary" href="https://github.com/amitskr/RustTube">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+          Original project
+        </a>
+        <a class="btn btn-ghost" href="https://github.com/out-dated/RustTube">This fork</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  <div class="foot-in">
+    <span>RustTube · MIT license</span>
+    <span class="mono">original by amitskr · fork with performance pass</span>
+    <div class="foot-links">
+      <a href="https://github.com/amitskr/RustTube">Original repo</a>
+      <a href="https://github.com/out-dated/RustTube">Fork</a>
+      <a href="https://github.com/out-dated/RustTube/blob/main/LICENSE">License</a>
+    </div>
+  </div>
+</footer>
+
+<!-- ══ seek bar: the page behaves like the player it's about ══ -->
+<div class="seekbar" aria-hidden="true">
+  <div class="seek-meta">
+    <span class="now" id="seekNow">Intro</span>
+    <span class="pct mono" id="seekPct">0%</span>
+  </div>
+  <div class="seek-track" id="seekTrack">
+    <div class="seek-line">
+      <div class="seek-fill" id="seekFill"></div>
+      <div class="seek-knob" id="seekKnob"></div>
+    </div>
+  </div>
+  <div class="seek-labels" id="seekLabels"></div>
+</div>
+
+<script>
+(function(){
+  var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var fine = window.matchMedia("(pointer: fine)").matches;
+
+  /* ── 3D tilt ── */
+  if (fine && !reduced) {
+    var tilts = [];
+    document.querySelectorAll("[data-tilt]").forEach(function(el){
+      var max = parseFloat(el.getAttribute("data-tilt")) || 6;
+      var st = { el: el, max: max, rx: 0, ry: 0, trx: 0, try_: 0, raf: null };
+      el.addEventListener("mousemove", function(e){
+        var r = el.getBoundingClientRect();
+        var px = (e.clientX - r.left) / r.width - 0.5;
+        var py = (e.clientY - r.top) / r.height - 0.5;
+        st.try_ = px * max * 2;
+        st.trx = -py * max * 2;
+        if (!st.raf) st.raf = requestAnimationFrame(step);
+      });
+      el.addEventListener("mouseleave", function(){
+        st.trx = 0; st.try_ = 0;
+        if (!st.raf) st.raf = requestAnimationFrame(step);
+      });
+      function step(){
+        st.rx += (st.trx - st.rx) * 0.12;
+        st.ry += (st.try_ - st.ry) * 0.12;
+        el.style.setProperty("--trx", st.rx.toFixed(3) + "deg");
+        el.style.setProperty("--try", st.ry.toFixed(3) + "deg");
+        if (Math.abs(st.trx - st.rx) < 0.01 && Math.abs(st.try_ - st.ry) < 0.01) {
+          st.rx = st.trx; st.ry = st.try_;
+          if (st.rx === 0 && st.ry === 0) {
+            el.style.removeProperty("--trx");
+            el.style.removeProperty("--try");
+          } else {
+            el.style.setProperty("--trx", st.rx + "deg");
+            el.style.setProperty("--try", st.ry + "deg");
+          }
+          st.raf = null;
+          return;
+        }
+        st.raf = requestAnimationFrame(step);
+      }
+      tilts.push(st);
+    });
+
+    /* ── scroll-driven 3D stack ── */
+    var scene = document.getElementById("stackScene");
+    var rot = document.getElementById("stackRot");
+    if (scene && rot) {
+      var stackTick = function(){
+        var r = scene.getBoundingClientRect();
+        var vh = window.innerHeight;
+        var p = Math.min(1, Math.max(0, (vh - r.top) / (vh + r.height)));
+        var rx = 62 - 14 * p;
+        var rz = -46 + 18 * p;
+        rot.style.transform = "rotateX(" + rx.toFixed(2) + "deg) rotateZ(" + rz.toFixed(2) + "deg)";
+      };
+      window.addEventListener("scroll", function(){ requestAnimationFrame(stackTick); }, { passive: true });
+      stackTick();
+    }
+  }
+
+  /* ── reveal on scroll ── */
+  var io = new IntersectionObserver(function(entries){
+    entries.forEach(function(en){
+      if (en.isIntersecting) { en.target.classList.add("in"); io.unobserve(en.target); }
+    });
+  }, { threshold: 0.12, rootMargin: "0px 0px -40px 0px" });
+  document.querySelectorAll(".reveal").forEach(function(el){ io.observe(el); });
+
+  /* ── seek bar: scroll position as playback position ── */
+  var chapters = [];
+  document.querySelectorAll("[data-chapter]").forEach(function(sec){
+    chapters.push({ id: sec.id, name: sec.getAttribute("data-chapter"), el: sec });
+  });
+  var fill = document.getElementById("seekFill");
+  var knob = document.getElementById("seekKnob");
+  var nowEl = document.getElementById("seekNow");
+  var pctEl = document.getElementById("seekPct");
+  var labelsEl = document.getElementById("seekLabels");
+  var track = document.getElementById("seekTrack");
+
+  chapters.forEach(function(c, i){
+    var tick = document.createElement("span");
+    tick.className = "seek-tick";
+    tick.dataset.i = i;
+    track.querySelector(".seek-line").appendChild(tick);
+    var lab = document.createElement("span");
+    lab.textContent = c.name;
+    lab.dataset.i = i;
+    lab.addEventListener("click", function(){ c.el.scrollIntoView({ behavior: reduced ? "auto" : "smooth" }); });
+    labelsEl.appendChild(lab);
+  });
+
+  function layoutSeek(){
+    var doc = document.documentElement;
+    var max = doc.scrollHeight - window.innerHeight;
+    var y = window.scrollY || doc.scrollTop;
+    var p = max > 0 ? y / max : 0;
+    fill.style.width = (p * 100).toFixed(2) + "%";
+    knob.style.left = (p * 100).toFixed(2) + "%";
+    pctEl.textContent = Math.round(p * 100) + "%";
+
+    // active chapter: the last one whose top passed a third of the viewport
+    var active = 0;
+    var probe = window.innerHeight * 0.34;
+    chapters.forEach(function(c, i){
+      if (c.el.getBoundingClientRect().top <= probe) active = i;
+    });
+    if (p > 0.985) active = chapters.length - 1;
+
+    var ticks = track.querySelectorAll(".seek-tick");
+    var labs = labelsEl.querySelectorAll("span");
+    chapters.forEach(function(c, i){
+      var r = c.el.getBoundingClientRect();
+      var pos = max > 0 ? Math.min(99, Math.max(0.5, (r.top + y) / doc.scrollHeight * 100 + (r.height / doc.scrollHeight * 100) / 2)) : 0.5;
+      if (ticks[i]) { ticks[i].style.left = pos + "%"; ticks[i].classList.toggle("on", i <= active); }
+      if (labs[i]) {
+        labs[i].style.left = Math.min(96, Math.max(3, pos)) + "%";
+        labs[i].classList.toggle("on", i === active);
+      }
+    });
+    if (chapters[active]) nowEl.textContent = chapters[active].name;
+  }
+
+  var seekPending = false;
+  window.addEventListener("scroll", function(){
+    if (!seekPending) {
+      seekPending = true;
+      requestAnimationFrame(function(){ layoutSeek(); seekPending = false; });
+    }
+  }, { passive: true });
+  window.addEventListener("resize", layoutSeek);
+
+  track.addEventListener("click", function(e){
+    var r = track.getBoundingClientRect();
+    var p = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
+    var doc = document.documentElement;
+    window.scrollTo({ top: p * (doc.scrollHeight - window.innerHeight), behavior: reduced ? "auto" : "smooth" });
+  });
+
+  layoutSeek();
+})();
+</script>
+</body>
+</html>
